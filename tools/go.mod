@@ -1,6 +1,6 @@
 module github.com/smith-system/terraform-provider-ringcentral/tools
 
-go 1.27.1
+go 1.25.8
 
 require github.com/hashicorp/terraform-plugin-docs v0.25.0
 
