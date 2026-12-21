@@ -1,0 +1,36 @@
+---
+page_title: "RingCentral Provider"
+description: |-
+  Manage a RingCentral RingEX phone system: call queues, IVR menus, business hours, answering rules, custom user roles and extensions.
+---
+
+# RingCentral Provider
+
+Manage a RingCentral RingEX phone system as code: call queues, IVR menus, business hours, answering rules, custom
+user roles and extension settings. This is a community provider and is not made or supported by RingCentral.
+
+## Example Usage
+
+{{ tffile "examples/provider/provider.tf" }}
+
+## Signing in
+
+The provider uses the JWT auth flow of a private RingCentral REST API app.
+
+1. In the RingCentral Developer Console, create a REST API app with the auth flow "JWT auth flow".
+2. Give the app the scopes for what you want to manage. `ReadAccounts` is enough for the data sources.
+   `EditExtensions` and `EditAccounts` cover the resources, and custom user roles also need `RoleManagement`,
+   which RingCentral grants on request.
+3. Signed in as the user the provider should act as, create a JWT credential for that app.
+4. Set `RC_APP_CLIENT_ID`, `RC_APP_CLIENT_SECRET` and `RC_USER_JWT` in the environment, or set the matching
+   provider arguments.
+
+What the provider may read and change is decided by the scopes of the app and by the role of the user the JWT
+belongs to. When RingCentral answers `HTTP 403`, the error names the scope and the user permission the call needs.
+
+## Rate limits
+
+RingCentral limits requests per user in groups. The provider follows the rate limit headers, waits when a group
+is used up and waits out the penalty after an `HTTP 429`, so a large plan can pause for up to a minute at a time.
+
+{{ .SchemaMarkdown | trimspace }}

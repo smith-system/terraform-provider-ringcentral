@@ -1,0 +1,17 @@
+/terraform-provider-ringcentral
+dist/
+bin/
+*.test
+*.log
+*.tfstate
+*.tfstate.*
+*.tfplan
+.terraform/
+.terraform.lock.hcl
+*.tfrc
+.env
+.env.*
+.DS_Store
+.idea/
+*.swp
+*~
