@@ -34,7 +34,7 @@ Full documentation is in [docs/](docs/index.md) and on the registry page of the 
 
 ## Status
 
-Version 0.1.0 is a first release. The read paths have been run against a real RingEX account. The write paths
+This is a first release. The read paths have been run against a real RingEX account. The write paths
 (create, update, delete) are built from the RingCentral API reference and tested against a mock of the API, and
 have not yet been run against a real account. Try a change on something unimportant first, and read the plan.
 
