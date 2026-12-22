@@ -301,6 +301,7 @@ type Transfer struct {
 // UnconditionalForwarding is the external target of an extension answering rule.
 type UnconditionalForwarding struct {
 	PhoneNumber string `json:"phoneNumber,omitempty"`
+	Action      string `json:"action,omitempty"`
 }
 
 // AnsweringRule covers the fields of company and extension answering rules that this provider manages.
@@ -317,4 +318,9 @@ type AnsweringRule struct {
 	Transfer                *Transfer                `json:"transfer,omitempty"`
 	UnconditionalForwarding *UnconditionalForwarding `json:"unconditionalForwarding,omitempty"`
 	Screening               string                   `json:"screening,omitempty"`
+	Queue                   *RuleQueue               `json:"queue,omitempty"`
+	Forwarding              *RuleForwarding          `json:"forwarding,omitempty"`
+	Voicemail               *RuleVoicemail           `json:"voicemail,omitempty"`
+	Greetings               []RuleGreeting           `json:"greetings,omitempty"`
+	ShowInactiveNumbers     *bool                    `json:"showInactiveNumbers,omitempty"`
 }
