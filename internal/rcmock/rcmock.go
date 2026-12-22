@@ -46,6 +46,8 @@ type Server struct {
 	denied     map[string]bool
 	pageSize   int
 	tokens     int
+	routes     []route
+	store      map[string]map[string]object
 }
 
 // New starts a mock account with a few users, a call queue, an IVR menu, sites, numbers and roles.
@@ -60,6 +62,7 @@ func New() *Server {
 		rules:      map[string]map[string]object{},
 		hours:      map[string]any{},
 		denied:     map[string]bool{},
+		store:      map[string]map[string]object{},
 	}
 	user := func(id, number, first, last string) {
 		s.extensions[id] = object{
@@ -102,6 +105,9 @@ func New() *Server {
 		"siteCompatible": true, "permissions": []any{object{"id": "ReadCallLog"}},
 	}
 	s.hours["company"] = object{"weeklyRanges": object{"monday": []any{object{"from": "09:00", "to": "17:00"}}}}
+	for _, register := range registrars {
+		register(s)
+	}
 	s.Server = httptest.NewServer(http.HandlerFunc(s.serve))
 	return s
 }
@@ -229,9 +235,18 @@ func (s *Server) serve(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	body := object{}
-	if len(raw) > 0 {
+	if len(raw) > 0 && !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/") {
 		if err := json.Unmarshal(raw, &body); err != nil {
 			apiError(w, http.StatusBadRequest, "CMN-101", "Request body is not valid JSON")
+			return
+		}
+	}
+	for _, rt := range s.routes {
+		if r.Method != rt.method {
+			continue
+		}
+		if m := rt.re.FindStringSubmatch(r.URL.Path); m != nil {
+			rt.handle(s, w, r, m, body, raw)
 			return
 		}
 	}

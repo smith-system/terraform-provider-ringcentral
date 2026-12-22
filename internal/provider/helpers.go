@@ -15,6 +15,12 @@ import (
 	"github.com/smith-system/terraform-provider-ringcentral/internal/client"
 )
 
+// extraResources and extraDataSources are filled from init by the feature files of later releases.
+var (
+	extraResources   []func() resource.Resource
+	extraDataSources []func() datasource.DataSource
+)
+
 // access names the app scope and user permission an API call needs, for error messages.
 type access struct {
 	scope      string

@@ -295,17 +295,25 @@ func idempotent(method string) bool {
 	return method == http.MethodGet || method == http.MethodPut || method == http.MethodDelete
 }
 
-// Do sends one API call, retrying on rate limits, expired tokens and transient server errors.
+// Do sends one API call with a JSON body, retrying on rate limits, expired tokens and transient server errors.
 func (c *Client) Do(ctx context.Context, method, path, group string, in, out any) (http.Header, error) {
-	target, err := c.resolve(path)
-	if err != nil {
-		return nil, err
-	}
 	var payload []byte
+	contentType := ""
 	if in != nil {
+		var err error
 		if payload, err = json.Marshal(in); err != nil {
 			return nil, err
 		}
+		contentType = "application/json"
+	}
+	return c.DoBody(ctx, method, path, group, contentType, payload, out)
+}
+
+// DoBody is Do for a body that is already encoded, such as multipart form data.
+func (c *Client) DoBody(ctx context.Context, method, path, group, contentType string, payload []byte, out any) (http.Header, error) {
+	target, err := c.resolve(path)
+	if err != nil {
+		return nil, err
 	}
 	reauthed := false
 	for attempt := 1; ; attempt++ {
@@ -323,8 +331,8 @@ func (c *Client) Do(ctx context.Context, method, path, group string, in, out any
 		req.Header.Set("Authorization", "Bearer "+token)
 		req.Header.Set("Accept", "application/json")
 		req.Header.Set("User-Agent", c.userAgent)
-		if in != nil {
-			req.Header.Set("Content-Type", "application/json")
+		if contentType != "" {
+			req.Header.Set("Content-Type", contentType)
 		}
 		resp, err := c.http.Do(req)
 		if err != nil {
@@ -381,6 +389,12 @@ func (c *Client) Get(ctx context.Context, path, group string, out any) error {
 // Put updates one object and decodes the answer into out when out is not nil.
 func (c *Client) Put(ctx context.Context, path, group string, in, out any) error {
 	_, err := c.Do(ctx, http.MethodPut, path, group, in, out)
+	return err
+}
+
+// Patch changes part of one object and decodes the answer into out when out is not nil.
+func (c *Client) Patch(ctx context.Context, path, group string, in, out any) error {
+	_, err := c.Do(ctx, http.MethodPatch, path, group, in, out)
 	return err
 }
 

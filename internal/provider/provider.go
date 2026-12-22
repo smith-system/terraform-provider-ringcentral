@@ -123,7 +123,7 @@ func (p *ringCentralProvider) Configure(ctx context.Context, req provider.Config
 }
 
 func (p *ringCentralProvider) Resources(_ context.Context) []func() resource.Resource {
-	return []func() resource.Resource{
+	return append([]func() resource.Resource{
 		newCallQueueResource,
 		newIVRMenuResource,
 		newBusinessHoursResource,
@@ -131,11 +131,11 @@ func (p *ringCentralProvider) Resources(_ context.Context) []func() resource.Res
 		newAnsweringRuleResource,
 		newUserRoleResource,
 		newExtensionResource,
-	}
+	}, extraResources...)
 }
 
 func (p *ringCentralProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{
+	return append([]func() datasource.DataSource{
 		newAccountDataSource,
 		newServiceInfoDataSource,
 		newExtensionsDataSource,
@@ -144,5 +144,5 @@ func (p *ringCentralProvider) DataSources(_ context.Context) []func() datasource
 		newCallQueuesDataSource,
 		newIVRMenusDataSource,
 		newUserRolesDataSource,
-	}
+	}, extraDataSources...)
 }
