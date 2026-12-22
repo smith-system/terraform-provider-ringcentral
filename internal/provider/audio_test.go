@@ -266,17 +266,17 @@ resource "ringcentral_ivr_prompt" "bad" {
 		Steps: []resource.TestStep{
 			{
 				Config:      config(writeAudio(t, dir, "notes.txt", audioOne)),
-				ExpectError: regexp.MustCompile(`(?s)Unsupported audio file type.*is not an .mp3 or .wav file`),
+				ExpectError: regexp.MustCompile(`(?s)Unsupported audio file type.*is\s+not\s+an\s+\.mp3\s+or\s+\.wav\s+file`),
 			},
 			{
 				Config:      config(filepath.Join(dir, "missing.mp3")),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Unable to read the audio file.*missing.mp3.*cannot be read`),
+				ExpectError: regexp.MustCompile(`(?s)Unable to read the audio file.*missing\.mp3.*cannot\s+be\s+read`),
 			},
 			{
 				Config:      config(writeAudio(t, dir, "silent.wav", nil)),
 				PlanOnly:    true,
-				ExpectError: regexp.MustCompile(`(?s)Unable to read the audio file.*silent.wav.*is empty`),
+				ExpectError: regexp.MustCompile(`(?s)Unable to read the audio file.*silent\.wav.*is\s+empty`),
 			},
 		},
 	})
@@ -406,7 +406,7 @@ resource "ringcentral_greeting" "voicemail" {
 			},
 			{
 				ResourceName: name, ImportState: true, ImportStateId: "6101",
-				ExpectError: regexp.MustCompile(`Use the form <extension_id>/<greeting_id>`),
+				ExpectError: regexp.MustCompile(`Use\s+the\s+form\s+<extension_id>/<greeting_id>`),
 			},
 		},
 	})
@@ -461,11 +461,11 @@ resource "ringcentral_greeting" "bad" {
 		Steps: []resource.TestStep{
 			{
 				Config:      config("1001", "Jingle", "business-hours-rule"),
-				ExpectError: regexp.MustCompile(`type value must be one of`),
+				ExpectError: regexp.MustCompile(`type\s+value\s+must\s+be\s+one\s+of`),
 			},
 			{
 				Config:      config("1001", "HoldMusic", "no-such-rule"),
-				ExpectError: regexp.MustCompile(`(?s)Unable to upload the RingCentral greeting.*\[answeringRuleId\] value is invalid`),
+				ExpectError: regexp.MustCompile(`(?s)Unable to upload the RingCentral greeting.*\[answeringRuleId\]\s+value\s+is\s+invalid`),
 			},
 			{
 				Config:      config("424242", "HoldMusic", "business-hours-rule"),
