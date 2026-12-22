@@ -2,9 +2,11 @@ package provider
 
 import (
 	"context"
+	"maps"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
+	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
@@ -34,63 +36,45 @@ type ruleFields struct {
 
 type companyRuleModel struct {
 	ruleFields
-	BypassExtensionID types.String `tfsdk:"bypass_extension_id"`
+	companyHandlingFields
 }
 
 type extensionRuleModel struct {
 	ruleFields
-	ExtensionID         types.String `tfsdk:"extension_id"`
-	TransferExtensionID types.String `tfsdk:"transfer_extension_id"`
-	ForwardingNumber    types.String `tfsdk:"forwarding_number"`
-	Screening           types.String `tfsdk:"screening"`
+	ExtensionID types.String `tfsdk:"extension_id"`
+	handlingFields
 }
 
+// ruleModel is one kind of answering rule: custom or built-in, of the company or of an extension.
 type ruleModel interface {
-	common() *ruleFields
 	collection() string
-	extraToAPI(api *client.AnsweringRule)
-	extraFromAPI(api *client.AnsweringRule, importing bool)
+	ruleID() string
+	toAPI(ctx context.Context, create bool, diags *diag.Diagnostics) client.AnsweringRule
+	fromAPI(api *client.AnsweringRule)
 }
 
-func (m *companyRuleModel) common() *ruleFields { return &m.ruleFields }
-func (m *companyRuleModel) collection() string  { return client.Account + "/answering-rule" }
-func (m *companyRuleModel) extraToAPI(api *client.AnsweringRule) {
-	api.Extension = refOrNil(m.BypassExtensionID)
+func (f *ruleFields) ruleID() string { return f.ID.ValueString() }
+
+func (m *companyRuleModel) collection() string { return client.Account + "/answering-rule" }
+func (m *companyRuleModel) toAPI(ctx context.Context, create bool, diags *diag.Diagnostics) client.AnsweringRule {
+	api := m.customToAPI(ctx, create, diags)
+	m.companyHandlingFields.toAPI(&api)
+	return api
 }
-func (m *companyRuleModel) extraFromAPI(api *client.AnsweringRule, importing bool) {
-	id := ""
-	if api.Extension != nil {
-		id = string(api.Extension.ID)
-	}
-	m.BypassExtensionID = managedStr(id, m.BypassExtensionID, importing)
+func (m *companyRuleModel) fromAPI(api *client.AnsweringRule) {
+	m.companyHandlingFields.fromAPI(api, m.customFromAPI(api))
 }
 
-func (m *extensionRuleModel) common() *ruleFields { return &m.ruleFields }
 func (m *extensionRuleModel) collection() string {
 	return client.Account + "/extension/" + m.ExtensionID.ValueString() + "/answering-rule"
 }
-func (m *extensionRuleModel) extraToAPI(api *client.AnsweringRule) {
-	if ref := refOrNil(m.TransferExtensionID); ref != nil {
-		api.Transfer = &client.Transfer{Extension: ref}
-	}
-	if known(m.ForwardingNumber) {
-		api.UnconditionalForwarding = &client.UnconditionalForwarding{PhoneNumber: m.ForwardingNumber.ValueString()}
-	}
-	if known(m.Screening) {
-		api.Screening = m.Screening.ValueString()
-	}
+func (m *extensionRuleModel) toAPI(ctx context.Context, create bool, diags *diag.Diagnostics) client.AnsweringRule {
+	api := m.customToAPI(ctx, create, diags)
+	m.handlingFields.toAPI(ctx, &api, create, diags)
+	return api
 }
-func (m *extensionRuleModel) extraFromAPI(api *client.AnsweringRule, importing bool) {
-	transfer, number := "", ""
-	if api.Transfer != nil && api.Transfer.Extension != nil {
-		transfer = string(api.Transfer.Extension.ID)
-	}
-	if api.UnconditionalForwarding != nil {
-		number = api.UnconditionalForwarding.PhoneNumber
-	}
-	m.TransferExtensionID = managedStr(transfer, m.TransferExtensionID, importing)
-	m.ForwardingNumber = managedStr(number, m.ForwardingNumber, importing)
-	m.Screening = keepStr(api.Screening, m.Screening)
+func (m *extensionRuleModel) fromAPI(api *client.AnsweringRule) {
+	m.handlingFields.fromAPI(api, m.customFromAPI(api))
 }
 
 // managedStr follows the API for attributes that are set or being imported and leaves unset ones null.
@@ -101,8 +85,7 @@ func managedStr(api string, prior types.String, importing bool) types.String {
 	return strOrNull(api)
 }
 
-func ruleToAPI(ctx context.Context, m ruleModel, create bool, resp interface{ AddError(string, string) }) client.AnsweringRule {
-	f := m.common()
+func (f *ruleFields) customToAPI(ctx context.Context, create bool, diags *diag.Diagnostics) client.AnsweringRule {
 	callers := make([]client.Caller, 0, len(f.Callers))
 	for _, c := range f.Callers {
 		callers = append(callers, client.Caller{CallerID: c.CallerID.ValueString(), Name: c.Name.ValueString()})
@@ -110,8 +93,8 @@ func ruleToAPI(ctx context.Context, m ruleModel, create bool, resp interface{ Ad
 	called := []client.CalledNumber{}
 	if known(f.CalledNumbers) {
 		var numbers []string
-		if diags := f.CalledNumbers.ElementsAs(ctx, &numbers, false); diags.HasError() {
-			resp.AddError("Invalid called_numbers", "called_numbers must be a set of strings.")
+		if f.CalledNumbers.ElementsAs(ctx, &numbers, false).HasError() {
+			diags.AddError("Invalid called_numbers", "called_numbers must be a set of strings.")
 		}
 		for _, n := range numbers {
 			called = append(called, client.CalledNumber{PhoneNumber: n})
@@ -141,12 +124,11 @@ func ruleToAPI(ctx context.Context, m ruleModel, create bool, resp interface{ Ad
 			api.Schedule = nil
 		}
 	}
-	m.extraToAPI(&api)
 	return api
 }
 
-func ruleFromAPI(m ruleModel, api *client.AnsweringRule) {
-	f := m.common()
+// customFromAPI reports whether the rule is being imported, which is when its required name is not in state yet.
+func (f *ruleFields) customFromAPI(api *client.AnsweringRule) bool {
 	importing := f.Name.IsNull()
 	f.ID = idOrNull(api.ID)
 	f.Name = keepStr(api.Name, f.Name)
@@ -179,7 +161,7 @@ func ruleFromAPI(m ruleModel, api *client.AnsweringRule) {
 	} else {
 		f.CalledNumbers = types.SetNull(types.StringType)
 	}
-	m.extraFromAPI(api, importing)
+	return importing
 }
 
 func ruleCommonAttributes(actions []string, actionDesc string) map[string]schema.Attribute {
@@ -233,6 +215,8 @@ type ruleResource[T any, PT interface {
 	schema   schema.Schema
 	read     access
 	write    access
+	query    string
+	builtin  bool
 	importer func(ctx context.Context, id string, resp *resource.ImportStateResponse)
 }
 
@@ -244,19 +228,37 @@ func (r *ruleResource[T, PT]) Schema(_ context.Context, _ resource.SchemaRequest
 	resp.Schema = r.schema
 }
 
+func rulePath(m ruleModel) string { return m.collection() + "/" + m.ruleID() }
+
 func (r *ruleResource[T, PT]) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	m := PT(new(T))
 	resp.Diagnostics.Append(req.Plan.Get(ctx, m)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body := ruleToAPI(ctx, m, true, &resp.Diagnostics)
+	body := m.toAPI(ctx, !r.builtin, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	var out client.AnsweringRule
-	if err := r.client.Post(ctx, m.collection(), client.GroupMedium, body, &out); err != nil {
+	if r.builtin {
+		if err := r.client.Put(ctx, rulePath(m), client.GroupMedium, body, &out); err != nil {
+			addAPIError(&resp.Diagnostics, "update the built-in RingCentral answering rule", err, r.write)
+			return
+		}
+	} else if err := r.client.Post(ctx, m.collection(), client.GroupMedium, body, &out); err != nil {
 		addAPIError(&resp.Diagnostics, "create the RingCentral answering rule", err, r.write)
 		return
 	}
-	ruleFromAPI(m, &out)
+	m.fromAPI(&out)
+	if !r.builtin && body.Forwarding != nil {
+		var full client.AnsweringRule
+		if err := r.client.Get(ctx, rulePath(m)+r.query, client.GroupLight, &full); err != nil {
+			addAPIError(&resp.Diagnostics, "read the RingCentral answering rule", err, r.read)
+		} else {
+			m.fromAPI(&full)
+		}
+	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 
@@ -267,7 +269,7 @@ func (r *ruleResource[T, PT]) Read(ctx context.Context, req resource.ReadRequest
 		return
 	}
 	var out client.AnsweringRule
-	if err := r.client.Get(ctx, m.collection()+"/"+m.common().ID.ValueString(), client.GroupLight, &out); err != nil {
+	if err := r.client.Get(ctx, rulePath(m)+r.query, client.GroupLight, &out); err != nil {
 		if client.IsNotFound(err) {
 			resp.State.RemoveResource(ctx)
 			return
@@ -275,7 +277,7 @@ func (r *ruleResource[T, PT]) Read(ctx context.Context, req resource.ReadRequest
 		addAPIError(&resp.Diagnostics, "read the RingCentral answering rule", err, r.read)
 		return
 	}
-	ruleFromAPI(m, &out)
+	m.fromAPI(&out)
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 
@@ -285,13 +287,16 @@ func (r *ruleResource[T, PT]) Update(ctx context.Context, req resource.UpdateReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	body := ruleToAPI(ctx, m, false, &resp.Diagnostics)
+	body := m.toAPI(ctx, false, &resp.Diagnostics)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 	var out client.AnsweringRule
-	if err := r.client.Put(ctx, m.collection()+"/"+m.common().ID.ValueString(), client.GroupMedium, body, &out); err != nil {
+	if err := r.client.Put(ctx, rulePath(m), client.GroupMedium, body, &out); err != nil {
 		addAPIError(&resp.Diagnostics, "update the RingCentral answering rule", err, r.write)
 		return
 	}
-	ruleFromAPI(m, &out)
+	m.fromAPI(&out)
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 
@@ -301,7 +306,13 @@ func (r *ruleResource[T, PT]) Delete(ctx context.Context, req resource.DeleteReq
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	err := r.client.Delete(ctx, m.collection()+"/"+m.common().ID.ValueString(), client.GroupMedium)
+	if r.builtin {
+		resp.Diagnostics.AddWarning("Built-in RingCentral answering rule left in place",
+			"RingCentral has no call to delete the built-in rule "+m.ruleID()+". It was removed from the state only and "+
+				"keeps the settings it has now.")
+		return
+	}
+	err := r.client.Delete(ctx, rulePath(m), client.GroupMedium)
 	if err != nil && !client.IsNotFound(err) {
 		addAPIError(&resp.Diagnostics, "delete the RingCentral answering rule", err, r.write)
 	}
@@ -315,10 +326,7 @@ func newCompanyAnsweringRuleResource() resource.Resource {
 	attrs := ruleCommonAttributes([]string{"Operator", "Disconnect", "Bypass"},
 		"What happens to matching calls: `Operator` plays the company greeting and offers the operator, "+
 			"`Disconnect` plays the greeting and hangs up, `Bypass` skips the greeting and connects to `bypass_extension_id`.")
-	attrs["bypass_extension_id"] = schema.StringAttribute{
-		Optional:            true,
-		MarkdownDescription: "Extension that calls go to when `call_handling_action` is `Bypass`.",
-	}
+	maps.Copy(attrs, companyHandlingAttributes())
 	return &ruleResource[companyRuleModel, *companyRuleModel]{
 		typeName: "_company_answering_rule",
 		schema: schema.Schema{
@@ -335,40 +343,24 @@ func newCompanyAnsweringRuleResource() resource.Resource {
 }
 
 func newAnsweringRuleResource() resource.Resource {
-	attrs := ruleCommonAttributes(
-		[]string{"ForwardCalls", "UnconditionalForwarding", "TransferToExtension", "TakeMessagesOnly", "PlayAnnouncementOnly"},
-		"What happens to matching calls: `ForwardCalls` rings the extension's forwarding numbers, `UnconditionalForwarding` "+
-			"sends the call to `forwarding_number`, `TransferToExtension` sends it to `transfer_extension_id`, "+
-			"`TakeMessagesOnly` goes straight to voicemail and `PlayAnnouncementOnly` plays the announcement and hangs up.")
+	attrs := ruleCommonAttributes(extensionRuleActions, "What happens to matching calls: "+extensionRuleActionsDesc)
+	maps.Copy(attrs, handlingAttributes())
 	attrs["extension_id"] = schema.StringAttribute{
 		Required:            true,
 		MarkdownDescription: "Identifier of the extension the rule belongs to.",
 		PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 	}
-	attrs["transfer_extension_id"] = schema.StringAttribute{
-		Optional:            true,
-		MarkdownDescription: "Extension that calls go to when `call_handling_action` is `TransferToExtension`.",
-	}
-	attrs["forwarding_number"] = schema.StringAttribute{
-		Optional:            true,
-		MarkdownDescription: "Phone number that calls go to when `call_handling_action` is `UnconditionalForwarding`.",
-	}
-	attrs["screening"] = schema.StringAttribute{
-		Optional:            true,
-		Computed:            true,
-		MarkdownDescription: "Call screening: `Off`, `NoCallerId`, `UnknownCallerId` or `Always`.",
-		Validators:          []validator.String{stringvalidator.OneOf("Off", "NoCallerId", "UnknownCallerId", "Always")},
-		PlanModifiers:       []planmodifier.String{stringplanmodifier.UseStateForUnknown()},
-	}
 	return &ruleResource[extensionRuleModel, *extensionRuleModel]{
 		typeName: "_answering_rule",
 		schema: schema.Schema{
-			MarkdownDescription: "Manages a custom answering rule (call handling rule) of one extension. The built-in " +
-				"business hours and after hours rules, and the forwarding and queue settings inside a rule, are not managed.",
+			MarkdownDescription: "Manages a custom answering rule (call handling rule) of one extension, including the " +
+				"queue, forwarding, voicemail and greeting settings inside it. The built-in business hours and after hours " +
+				"rules are managed with `ringcentral_default_answering_rule`.",
 			Attributes: attrs,
 		},
 		read:  access{"ReadAccounts", "ReadUserAnsweringRules"},
 		write: access{"EditExtensions", "EditUserAnsweringRules"},
+		query: showInactiveNumbers,
 		importer: func(ctx context.Context, id string, resp *resource.ImportStateResponse) {
 			ext, rule, ok := strings.Cut(id, "/")
 			if !ok || ext == "" || rule == "" {
