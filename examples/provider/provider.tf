@@ -2,7 +2,7 @@ terraform {
   required_providers {
     ringcentral = {
       source  = "smith-system/ringcentral"
-      version = "~> 0.1"
+      version = "~> 0.2"
     }
   }
 }

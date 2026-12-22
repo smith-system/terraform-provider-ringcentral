@@ -3,12 +3,12 @@
 page_title: "ringcentral_answering_rule Resource - RingCentral"
 subcategory: ""
 description: |-
-  Manages a custom answering rule (call handling rule) of one extension. The built-in business hours and after hours rules, and the forwarding and queue settings inside a rule, are not managed.
+  Manages a custom answering rule (call handling rule) of one extension, including the queue, forwarding, voicemail and greeting settings inside it. The built-in business hours and after hours rules are managed with ringcentral_default_answering_rule.
 ---
 
 # ringcentral_answering_rule (Resource)
 
-Manages a custom answering rule (call handling rule) of one extension. The built-in business hours and after hours rules, and the forwarding and queue settings inside a rule, are not managed.
+Manages a custom answering rule (call handling rule) of one extension, including the queue, forwarding, voicemail and greeting settings inside it. The built-in business hours and after hours rules are managed with `ringcentral_default_answering_rule`.
 
 ## Example Usage
 
@@ -35,7 +35,7 @@ resource "ringcentral_answering_rule" "weekend_cover" {
 
 ### Required
 
-- `call_handling_action` (String) What happens to matching calls: `ForwardCalls` rings the extension's forwarding numbers, `UnconditionalForwarding` sends the call to `forwarding_number`, `TransferToExtension` sends it to `transfer_extension_id`, `TakeMessagesOnly` goes straight to voicemail and `PlayAnnouncementOnly` plays the announcement and hangs up.
+- `call_handling_action` (String) What happens to matching calls: `ForwardCalls` rings the extension's apps and forwarding numbers as set in `forwarding`, `UnconditionalForwarding` sends the call to `forwarding_number`, `AgentQueue` distributes the call to the members of a call queue as set in `queue`, `TransferToExtension` sends it to `transfer_extension_id`, `TakeMessagesOnly` goes straight to voicemail, `PlayAnnouncementOnly` plays the announcement and hangs up and `SharedLines` rings the phones of a shared line group.
 - `extension_id` (String) Identifier of the extension the rule belongs to.
 - `name` (String) Name of the rule, at most 30 characters.
 
@@ -44,10 +44,14 @@ resource "ringcentral_answering_rule" "weekend_cover" {
 - `called_numbers` (Set of String) Apply the rule to calls to these numbers of the account, in E.164 format.
 - `callers` (Attributes Set) Apply the rule to calls from these callers. (see [below for nested schema](#nestedatt--callers))
 - `enabled` (Boolean) Whether the rule is active. Defaults to `true`.
+- `forwarding` (Attributes) How the user's apps and forwarding numbers ring, used with the `ForwardCalls` action. Settings that are left out keep their current value. Leave the whole block out to manage none. (see [below for nested schema](#nestedatt--forwarding))
 - `forwarding_number` (String) Phone number that calls go to when `call_handling_action` is `UnconditionalForwarding`.
+- `greetings` (Attributes Set) Greetings played by this rule. Only the greeting types listed here are managed, every other greeting of the rule is left as it is. Leave the attribute out to manage none. (see [below for nested schema](#nestedatt--greetings))
+- `queue` (Attributes) How a call queue distributes calls, used with the `AgentQueue` action on a call queue extension. Settings that are left out keep their current value. Leave the whole block out to manage none. (see [below for nested schema](#nestedatt--queue))
 - `schedule` (Attributes) When the rule applies. Set exactly one of `weekly_ranges`, `ranges` or `ref`. Leave the whole block out for a rule that is not limited by time. (see [below for nested schema](#nestedatt--schedule))
 - `screening` (String) Call screening: `Off`, `NoCallerId`, `UnknownCallerId` or `Always`.
 - `transfer_extension_id` (String) Extension that calls go to when `call_handling_action` is `TransferToExtension`.
+- `voicemail` (Attributes) Whether unanswered calls go to voicemail and whose mailbox takes them. Left alone when not set. (see [below for nested schema](#nestedatt--voicemail))
 
 ### Read-Only
 
@@ -63,6 +67,84 @@ Required:
 Optional:
 
 - `name` (String) Display name of the caller.
+
+
+<a id="nestedatt--forwarding"></a>
+### Nested Schema for `forwarding`
+
+Optional:
+
+- `notify_my_soft_phones` (Boolean) Whether the user's desktop and mobile apps ring.
+- `ringing_mode` (String) Whether the forwarding numbers ring one after the other (`Sequentially`) or all at once (`Simultaneously`).
+- `rules` (Attributes List) Ring groups of forwarding numbers, in the order they ring. Forwarding numbers that are in no group do not ring. Left alone when not set, set to `[]` to remove all. (see [below for nested schema](#nestedatt--forwarding--rules))
+- `soft_phones_always_ring` (Boolean) Whether the apps keep ringing until the end of the forwarding list. When `true`, `soft_phones_ring_count` is ignored.
+- `soft_phones_position_top` (Boolean) Whether the apps ring before (`true`) or after (`false`) the forwarding numbers. Only applies when `notify_my_soft_phones` is `true`. Left alone when not set.
+- `soft_phones_ring_count` (Number) Number of rings on the apps before the forwarding numbers start ringing. Only used when `soft_phones_always_ring` is `false`, which RingCentral allows for a value above 1.
+
+<a id="nestedatt--forwarding--rules"></a>
+### Nested Schema for `forwarding.rules`
+
+Required:
+
+- `forwarding_number_ids` (Set of String) Identifiers of the forwarding numbers that ring together in this group, for example the `id` of a `ringcentral_forwarding_number`.
+
+Optional:
+
+- `enabled` (Boolean) Whether the ring group is active.
+- `index` (Number) Position of the ring group in the forwarding list.
+- `ring_count` (Number) Number of rings before the next ring group is tried.
+
+
+
+<a id="nestedatt--greetings"></a>
+### Nested Schema for `greetings`
+
+Required:
+
+- `type` (String) When the greeting is played. One of `Introductory`, `Announcement`, `AutomaticRecording`, `BlockedCallersAll`, `BlockedCallersSpecific`, `BlockedNoCallerId`, `BlockedPayPhones`, `ConnectingMessage`, `ConnectingAudio`, `StartRecording`, `StopRecording`, `Voicemail`, `Unavailable`, `InterruptPrompt`, `HoldMusic`, `Company`.
+
+Optional:
+
+- `custom_id` (String) Identifier of a custom greeting recording that was uploaded for this owner.
+- `preset_id` (String) Identifier of a standard RingCentral greeting. Set either `preset_id` or `custom_id`.
+
+
+<a id="nestedatt--queue"></a>
+### Nested Schema for `queue`
+
+Optional:
+
+- `agent_timeout` (Number) Seconds a member is rung before the next member is tried.
+- `fixed_order_agent_ids` (List of String) Extension ids of the queue members in the order they are rung with the `FixedOrder` transfer mode. Left alone when not set.
+- `hold_audio_interruption_mode` (String) When the hold music is interrupted by the interrupt prompt. One of `Never`, `WhenMusicEnds`, `Periodically`.
+- `hold_audio_interruption_period` (Number) Seconds between interrupt prompts when the mode is `Periodically`.
+- `hold_time` (Number) Longest time in seconds a caller waits for a member.
+- `hold_time_expiration_action` (String) What happens when a caller has waited for `hold_time`. `TransferToExtension` and `UnconditionalForwarding` use the matching `HoldTimeExpiration` entry of `transfer` or `unconditional_forwarding`. One of `Voicemail`, `TransferToExtension`, `UnconditionalForwarding`.
+- `max_callers` (Number) Most callers that can wait in the queue at once, at most 25.
+- `max_callers_action` (String) What happens to a new caller when the queue is full. `TransferToExtension` and `UnconditionalForwarding` use the matching `MaxCallers` entry of `transfer` or `unconditional_forwarding`. One of `Voicemail`, `Announcement`, `TransferToExtension`, `UnconditionalForwarding`.
+- `no_answer_action` (String) What happens when members are available but none answers, or all are busy. RingCentral offers this for the business hours rule only, and with `Simultaneous` only the two wait options. One of `WaitPrimaryMembers`, `WaitPrimaryAndOverflowMembers`, `Voicemail`, `TransferToExtension`, `UnconditionalForwarding`.
+- `transfer` (Attributes Set) Extensions that queue calls are sent to, one per event. Left alone when not set, set to `[]` to remove all. (see [below for nested schema](#nestedatt--queue--transfer))
+- `transfer_mode` (String) Order in which members are rung: `Rotating` starts with the member who has been idle longest, `Simultaneous` rings all members at once and `FixedOrder` follows `fixed_order_agent_ids`. One of `Rotating`, `Simultaneous`, `FixedOrder`.
+- `unconditional_forwarding` (Attributes Set) Outside phone numbers that queue calls are sent to, one per event. Left alone when not set, set to `[]` to remove all. (see [below for nested schema](#nestedatt--queue--unconditional_forwarding))
+- `wrap_up_time` (Number) Seconds a member gets after a call before the next call arrives, from 0 to 300.
+
+<a id="nestedatt--queue--transfer"></a>
+### Nested Schema for `queue.transfer`
+
+Required:
+
+- `action` (String) Event that sends the call there: `HoldTimeExpiration` (waited too long), `MaxCallers` (too many callers waiting) or `NoAnswer` (no member answered).
+- `extension_id` (String) Identifier of the extension the call is sent to.
+
+
+<a id="nestedatt--queue--unconditional_forwarding"></a>
+### Nested Schema for `queue.unconditional_forwarding`
+
+Required:
+
+- `action` (String) Event that sends the call there: `HoldTimeExpiration` (waited too long), `MaxCallers` (too many callers waiting) or `NoAnswer` (no member answered).
+- `phone_number` (String) Phone number the call is sent to.
+
 
 
 <a id="nestedatt--schedule"></a>
@@ -157,6 +239,17 @@ Required:
 
 - `from` (String) Start time as `hh:mm`.
 - `to` (String) End time as `hh:mm`.
+
+
+
+
+<a id="nestedatt--voicemail"></a>
+### Nested Schema for `voicemail`
+
+Optional:
+
+- `enabled` (Boolean) Whether callers can leave a voicemail message.
+- `recipient_extension_id` (String) Identifier of the extension whose mailbox receives the messages.
 
 ## Import
 

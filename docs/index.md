@@ -6,8 +6,8 @@ description: |-
 
 # RingCentral Provider
 
-Manage a RingCentral RingEX phone system as code: call queues, IVR menus, business hours, answering rules, custom
-user roles and extension settings. This is a community provider and is not made or supported by RingCentral.
+Manage a RingCentral RingEX phone system as code: call queues, IVR menus and prompts, business hours, answering
+rules, users, roles, caller ID, phone number assignment, sites and more. This is a community provider and is not made or supported by RingCentral.
 
 ## Example Usage
 
@@ -16,7 +16,7 @@ terraform {
   required_providers {
     ringcentral = {
       source  = "smith-system/ringcentral"
-      version = "~> 0.1"
+      version = "~> 0.2"
     }
   }
 }

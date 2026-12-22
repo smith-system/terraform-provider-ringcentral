@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.0
+
+New resources:
+
+- Call routing: `ringcentral_default_answering_rule`, `ringcentral_company_default_answering_rule`,
+  `ringcentral_call_queue_overflow`, `ringcentral_forwarding_number`, `ringcentral_ivr_prompt`,
+  `ringcentral_greeting`.
+- People and access: `ringcentral_user`, `ringcentral_extension_roles`, `ringcentral_caller_id`,
+  `ringcentral_phone_number_assignment`.
+- Account structure: `ringcentral_site`, `ringcentral_call_monitoring_group`,
+  `ringcentral_paging_group_members`, `ringcentral_emergency_location`, `ringcentral_custom_field`,
+  `ringcentral_message_template`, `ringcentral_call_recording_settings`.
+
+Changed:
+
+- `ringcentral_answering_rule` gains the optional `queue`, `forwarding`, `voicemail` and `greetings` blocks and
+  the actions `AgentQueue` and `SharedLines`.
+- `ringcentral_company_answering_rule` gains `greetings`.
+
 ## 0.1.1
 
 First published release. Version 0.1.0 was withdrawn before it reached a registry; 0.1.1 has the same content.

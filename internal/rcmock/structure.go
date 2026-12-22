@@ -411,7 +411,7 @@ func structureRecording(s *Server) {
 		"onDemand": object{"enabled": true, "retentionPeriod": 90},
 		"automatic": object{
 			"enabled": false, "outboundCallTones": false, "outboundCallAnnouncement": false, "allowMute": false,
-			"extensionCount": 0, "retentionPeriod": 90, "maxNumberLimit": 100000,
+			"extensionCount": 0, "retentionPeriod": 90, "maxNumberLimit": 50000,
 		},
 		"greetings": []any{object{"type": "StartRecording", "mode": "Default"}, object{"type": "AutomaticRecording", "mode": "Default"}},
 	}

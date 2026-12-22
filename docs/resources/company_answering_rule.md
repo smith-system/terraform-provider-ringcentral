@@ -40,6 +40,7 @@ resource "ringcentral_company_answering_rule" "winter_break" {
 - `called_numbers` (Set of String) Apply the rule to calls to these numbers of the account, in E.164 format.
 - `callers` (Attributes Set) Apply the rule to calls from these callers. (see [below for nested schema](#nestedatt--callers))
 - `enabled` (Boolean) Whether the rule is active. Defaults to `true`.
+- `greetings` (Attributes Set) Greetings played by this rule. Only the greeting types listed here are managed, every other greeting of the rule is left as it is. Leave the attribute out to manage none. (see [below for nested schema](#nestedatt--greetings))
 - `schedule` (Attributes) When the rule applies. Set exactly one of `weekly_ranges`, `ranges` or `ref`. Leave the whole block out for a rule that is not limited by time. (see [below for nested schema](#nestedatt--schedule))
 
 ### Read-Only
@@ -56,6 +57,19 @@ Required:
 Optional:
 
 - `name` (String) Display name of the caller.
+
+
+<a id="nestedatt--greetings"></a>
+### Nested Schema for `greetings`
+
+Required:
+
+- `type` (String) When the greeting is played. One of `Introductory`, `Announcement`, `AutomaticRecording`, `BlockedCallersAll`, `BlockedCallersSpecific`, `BlockedNoCallerId`, `BlockedPayPhones`, `ConnectingMessage`, `ConnectingAudio`, `StartRecording`, `StopRecording`, `Voicemail`, `Unavailable`, `InterruptPrompt`, `HoldMusic`, `Company`.
+
+Optional:
+
+- `custom_id` (String) Identifier of a custom greeting recording that was uploaded for this owner.
+- `preset_id` (String) Identifier of a standard RingCentral greeting. Set either `preset_id` or `custom_id`.
 
 
 <a id="nestedatt--schedule"></a>

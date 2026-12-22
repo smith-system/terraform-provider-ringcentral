@@ -675,7 +675,7 @@ resource "ringcentral_call_recording_settings" "this" {
 					resource.TestCheckResourceAttr(name, "id", "account"),
 					resource.TestCheckResourceAttr(name, "on_demand.retention_period", "90"),
 					resource.TestCheckResourceAttr(name, "automatic.allow_mute", "false"),
-					resource.TestCheckResourceAttr(name, "automatic.max_number_limit", "100000"),
+					resource.TestCheckResourceAttr(name, "automatic.max_number_limit", "50000"),
 					check(func() error {
 						if err := structureExpectSent(s, "PUT", "/call-recording", map[string]string{
 							"onDemand": "map[enabled:false]", "automatic": "map[enabled:true outboundCallTones:true]", "greetings": "<nil>",

@@ -10,7 +10,7 @@ terraform {
   required_providers {
     ringcentral = {
       source  = "smith-system/ringcentral"
-      version = "~> 0.1"
+      version = "~> 0.2"
     }
   }
 }
@@ -34,9 +34,10 @@ Full documentation is in [docs/](docs/index.md) and on the registry page of the 
 
 ## Status
 
-This is a first release. The read paths have been run against a real RingEX account. The write paths
-(create, update, delete) are built from the RingCentral API reference and tested against a mock of the API, and
-have not yet been run against a real account. Try a change on something unimportant first, and read the plan.
+The read paths of the first release have been run against a real RingEX account. The write paths (create,
+update, delete), and everything added in 0.2.0, are built from the RingCentral API reference and tested against
+a mock of the API. They have not yet been run against a real account. Try a change on something unimportant
+first, and read the plan.
 
 ## Signing in
 
@@ -80,15 +81,44 @@ call needs.
 
 ### Resources
 
-| Resource                             | Manages                                                    | App scopes                      |
-|--------------------------------------|------------------------------------------------------------|---------------------------------|
-| `ringcentral_call_queue`             | A call queue: name, number, settings, members              | `EditAccounts`, `EditExtensions` |
-| `ringcentral_ivr_menu`               | An IVR menu: prompt and key press actions                  | `EditAccounts`                  |
-| `ringcentral_business_hours`         | Business hours of the company or of one extension          | `EditExtensions`                |
-| `ringcentral_company_answering_rule` | A custom company call handling rule                        | `EditAccounts`                  |
-| `ringcentral_answering_rule`         | A custom call handling rule of one extension               | `EditExtensions`                |
-| `ringcentral_user_role`              | A custom user role and its permissions                     | `RoleManagement`                |
-| `ringcentral_extension`              | Settings of an existing extension (never creates or deletes) | `EditExtensions`              |
+Call routing:
+
+| Resource                                      | Manages                                                             | App scopes       |
+|-----------------------------------------------|---------------------------------------------------------------------|------------------|
+| `ringcentral_call_queue`                      | A call queue: name, number, settings, members                       | `EditAccounts`, `EditExtensions` |
+| `ringcentral_call_queue_overflow`             | Which queues take a queue's overflow calls                          | `EditExtensions` |
+| `ringcentral_ivr_menu`                        | An IVR menu: prompt and key press actions                           | `EditAccounts`   |
+| `ringcentral_ivr_prompt`                      | An IVR prompt uploaded from a local audio file                      | `EditAccounts`   |
+| `ringcentral_business_hours`                  | Business hours of the company or of one extension                   | `EditExtensions` |
+| `ringcentral_default_answering_rule`          | The built-in business hours and after hours rule of an extension, including queue routing, forwarding, voicemail and greetings | `EditExtensions` |
+| `ringcentral_answering_rule`                  | A custom call handling rule of one extension, with the same routing blocks | `EditExtensions` |
+| `ringcentral_company_default_answering_rule`  | The built-in business hours and after hours rule of the company     | `EditAccounts`   |
+| `ringcentral_company_answering_rule`          | A custom company call handling rule                                 | `EditAccounts`   |
+| `ringcentral_forwarding_number`               | A forwarding number of an extension                                 | `EditExtensions` |
+| `ringcentral_greeting`                        | A custom greeting of an extension uploaded from a local audio file  | `EditExtensions` |
+
+People and access:
+
+| Resource                               | Manages                                                              | App scopes       |
+|----------------------------------------|----------------------------------------------------------------------|------------------|
+| `ringcentral_user`                     | A user, created by the provider, with a guarded delete               | `EditAccounts`, `EditExtensions` |
+| `ringcentral_extension`                | Settings of an existing extension (never creates or deletes)         | `EditExtensions` |
+| `ringcentral_user_role`                | A custom user role and its permissions                               | `RoleManagement` |
+| `ringcentral_extension_roles`          | The roles assigned to one user                                       | `RoleManagement` |
+| `ringcentral_caller_id`                | Outbound caller ID settings of an extension                          | `EditExtensions` |
+| `ringcentral_phone_number_assignment`  | Which extension a phone number the account already owns belongs to   | `EditAccounts`   |
+
+Account structure:
+
+| Resource                               | Manages                                                              | App scopes       |
+|----------------------------------------|----------------------------------------------------------------------|------------------|
+| `ringcentral_site`                     | A site of a multi-site account and its top IVR menu                  | `EditAccounts`, `EditExtensions` |
+| `ringcentral_call_monitoring_group`    | A call monitoring group and its members                              | `EditExtensions` |
+| `ringcentral_paging_group_members`     | The users and devices of an existing paging group                    | `EditAccounts`   |
+| `ringcentral_emergency_location`       | A company emergency response location                                | `EditAccounts`   |
+| `ringcentral_custom_field`             | A custom field definition                                            | `EditAccounts`   |
+| `ringcentral_message_template`         | A company message template                                           | `EditAccounts`   |
+| `ringcentral_call_recording_settings`  | The account's on demand and automatic call recording settings        | `EditAccounts`   |
 
 Every resource can be imported with an `import {}` block. Each resource page shows the id to use.
 
@@ -96,25 +126,30 @@ Every resource can be imported with an `import {}` block. Each resource page sho
 
 ### Choices worth knowing
 
-- **Users are never created or deleted.** `ringcentral_extension` adopts an extension that already exists and
-  manages its settings. Creating a user takes a licence, and deleting one frees a paid licence and loses the
-  user's voicemail, so both stay in the admin portal. Destroying the resource only removes it from state.
-- **Destroying a call queue or an IVR menu deletes it.** Both are extensions and are deleted through the
-  extension API. Use `lifecycle { prevent_destroy = true }` on anything you cannot afford to lose.
-- **Business hours cannot be deleted.** Creating the resource overwrites the schedule and destroying it leaves
-  the schedule as it is.
-- **Unset means unmanaged.** Optional blocks such as queue members, service level settings, an IVR prompt or IVR
-  actions are left alone when they are not set. Set a list to `[]` to clear it.
+- **Deleting a user is guarded.** `ringcentral_user` creates users, which needs a free licence on the account.
+  Destroying one only disables the user unless `allow_delete = true` is set, because deleting a user frees a paid
+  licence and loses the user's voicemail. `ringcentral_extension` stays adopt-only and never creates or deletes.
+- **Destroying a call queue, an IVR menu or a site deletes it.** Use `lifecycle { prevent_destroy = true }` on
+  anything you cannot afford to lose.
+- **Things that always exist are adopted, not created.** Business hours, the built-in answering rules, caller ID,
+  assigned roles and call recording settings are overwritten on create and left as they are on destroy.
+- **A phone number is never taken from another extension by accident.** Assigning a number that another
+  extension holds needs `allow_reassign = true`. Destroying an assignment leaves the number where it is, since
+  the API cannot return a number to the inventory.
+- **Audio is uploaded once.** A changed file replaces the prompt or uploads a new greeting. RingCentral has no
+  call to delete a custom greeting, so destroying one only removes it from state.
+- **Unset means unmanaged.** Optional blocks such as queue members, the routing blocks of a rule, an IVR prompt
+  or IVR actions are left alone when they are not set. Set a list to `[]` to clear it.
 
 ## What is not covered
 
-- Creating, deleting or licensing users, and assigning roles to users.
-- Phone number ordering, assignment and porting. Devices and phones.
-- The built-in business hours and after hours answering rules, and the forwarding, voicemail, greeting and queue
-  routing settings inside a rule (ring order, hold time, wrap up time, overflow).
-- IVR prompt audio upload. An `Audio` prompt refers to a prompt that is already uploaded.
-- Sites, call monitoring groups, paging groups, park locations, shared lines, emergency locations, call
-  recording settings, message templates and custom fields.
+- Ordering, porting and releasing phone numbers. Devices and phones.
+- Company greetings (the API cannot read them back or delete them), the missed call settings of a rule, and
+  the key press actions of a site IVR.
+- The list of extensions that are recorded automatically (the API does not return what it needs to be kept in
+  step).
+- Park locations, shared lines, paging groups themselves (only their members), and the emergency address
+  auto update maps (networks, switches, wireless points).
 - RingCentral Video, messaging, fax, analytics and contact center.
 
 ## Rate limits
