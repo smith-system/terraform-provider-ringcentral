@@ -6,7 +6,7 @@ description: |-
   Assigns a phone number that the account already owns to an extension, as a direct number or as the number of a phone line.
   This resource never orders, ports or deletes a number. Creating it takes a number from the account's inventory, or a company number, and assigns it to the extension. A number that is assigned to another extension, or the main company number, is only moved when allow_reassign = true. Changing extension_id moves the number to the other extension.
   Destroying this resource only removes it from state: the number stays assigned to the extension. RingCentral's assignment call cannot put a number back into the inventory. Unassign it in the RingCentral admin portal if that is what you want.
-  Reading uses RingCentral's phone number list, which is in the slowest rate limit group, so refreshing many of these resources takes time.
+  The provider reads the account's phone number list once per run and shares it between all of these resources and the ringcentral_phone_numbers data source, so many assignments refresh with one list call. Before it moves a number it checks again who holds that number.
 ---
 
 # ringcentral_phone_number_assignment (Resource)
@@ -17,7 +17,7 @@ This resource never orders, ports or deletes a number. Creating it takes a numbe
 
 Destroying this resource only removes it from state: the number stays assigned to the extension. RingCentral's assignment call cannot put a number back into the inventory. Unassign it in the RingCentral admin portal if that is what you want.
 
-Reading uses RingCentral's phone number list, which is in the slowest rate limit group, so refreshing many of these resources takes time.
+The provider reads the account's phone number list once per run and shares it between all of these resources and the `ringcentral_phone_numbers` data source, so many assignments refresh with one list call. Before it moves a number it checks again who holds that number.
 
 ## Example Usage
 

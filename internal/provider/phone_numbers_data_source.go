@@ -2,7 +2,7 @@ package provider
 
 import (
 	"context"
-	"net/url"
+	"slices"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
 	"github.com/hashicorp/terraform-plugin-framework/datasource/schema"
@@ -88,23 +88,27 @@ func (d *phoneNumbersDataSource) Read(ctx context.Context, req datasource.ReadRe
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	query := url.Values{}
-	for _, u := range setStrings(ctx, m.UsageTypes, &resp.Diagnostics) {
-		query.Add("usageType", u)
-	}
-	if known(m.TollType) {
-		query.Set("tollType", m.TollType.ValueString())
-	}
-	if known(m.Status) {
-		query.Set("status", m.Status.ValueString())
-	}
+	usage := setStrings(ctx, m.UsageTypes, &resp.Diagnostics)
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	numbers, err := client.List[client.PhoneNumber](ctx, d.client, client.WithQuery(client.AccountV2+"/phone-numbers", query), client.GroupHeavy, 1000)
+	all, err := d.client.PhoneNumbers(ctx)
 	if err != nil {
 		addAPIError(&resp.Diagnostics, "list RingCentral phone numbers", err, access{"ReadAccounts", "ReadCompanyPhoneNumbers"})
 		return
+	}
+	numbers := make([]client.PhoneNumber, 0, len(all))
+	for _, n := range all {
+		if len(usage) > 0 && !slices.Contains(usage, n.UsageType) {
+			continue
+		}
+		if known(m.TollType) && n.TollType != m.TollType.ValueString() {
+			continue
+		}
+		if known(m.Status) && n.Status != m.Status.ValueString() {
+			continue
+		}
+		numbers = append(numbers, n)
 	}
 	m.PhoneNumbers = make([]phoneNumberItem, 0, len(numbers))
 	for _, n := range numbers {

@@ -2,7 +2,6 @@ package provider
 
 import (
 	"context"
-	"net/url"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/path"
@@ -58,8 +57,9 @@ func (r *phoneNumberAssignmentResource) Schema(_ context.Context, _ resource.Sch
 			"Destroying this resource only removes it from state: the number stays assigned to the extension. " +
 			"RingCentral's assignment call cannot put a number back into the inventory. Unassign it in the RingCentral " +
 			"admin portal if that is what you want.\n\n" +
-			"Reading uses RingCentral's phone number list, which is in the slowest rate limit group, so refreshing " +
-			"many of these resources takes time.",
+			"The provider reads the account's phone number list once per run and shares it between all of these " +
+			"resources and the `ringcentral_phone_numbers` data source, so many assignments refresh with one list " +
+			"call. Before it moves a number it checks again who holds that number.",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:            true,
@@ -110,29 +110,6 @@ var (
 	phoneNumberRead  = access{"ReadAccounts", "ReadCompanyPhoneNumbers"}
 )
 
-const phoneNumbersPath = client.AccountV2 + "/phone-numbers"
-
-// find looks the number up in the account list, narrowed to one E.164 number when that is known.
-func (r *phoneNumberAssignmentResource) find(ctx context.Context, id, number string) (*client.PhoneNumber, error) {
-	target := phoneNumbersPath
-	if number != "" {
-		target = client.WithQuery(target, url.Values{"phoneNumber": {number}})
-	}
-	numbers, err := client.List[client.PhoneNumber](ctx, r.client, target, client.GroupHeavy, 1000)
-	if err != nil {
-		return nil, err
-	}
-	for i := range numbers {
-		if string(numbers[i].ID) == id {
-			return &numbers[i], nil
-		}
-	}
-	if number != "" {
-		return r.find(ctx, id, "")
-	}
-	return nil, nil
-}
-
 func (m *phoneNumberAssignmentModel) fromAPI(api *client.PhoneNumber, pick func(string, types.String) types.String) {
 	owner := ""
 	if api.Extension != nil {
@@ -159,9 +136,29 @@ func (r *phoneNumberAssignmentResource) assign(ctx context.Context, m *phoneNumb
 	if sendType && known(m.Type) {
 		body.Type = m.Type.ValueString()
 	}
-	var out client.PhoneNumber
-	err := r.client.Patch(ctx, phoneNumbersPath+"/"+m.PhoneNumberID.ValueString(), client.GroupMedium, body, &out)
-	return &out, err
+	return r.client.AssignPhoneNumber(ctx, m.PhoneNumberID.ValueString(), body)
+}
+
+// lookup finds the number in the shared list, reading the list again once when a number to assign is not in it.
+func (r *phoneNumberAssignmentResource) lookup(ctx context.Context, id string) (*client.PhoneNumber, error) {
+	current, err := r.client.PhoneNumber(ctx, id)
+	if err != nil || current != nil {
+		return current, err
+	}
+	r.client.ForgetPhoneNumbers()
+	return r.client.PhoneNumber(ctx, id)
+}
+
+// owner returns who holds the number right now, so that the reassign guard never decides on the shared list alone.
+func (r *phoneNumberAssignmentResource) owner(ctx context.Context, listed *client.PhoneNumber) (*client.PhoneNumber, error) {
+	fresh, err := r.client.FreshPhoneNumber(ctx, string(listed.ID))
+	if err != nil || fresh == nil {
+		return listed, err
+	}
+	if fresh.PhoneNumber == "" {
+		fresh.PhoneNumber = listed.PhoneNumber
+	}
+	return fresh, nil
 }
 
 func (r *phoneNumberAssignmentResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
@@ -171,7 +168,7 @@ func (r *phoneNumberAssignmentResource) Create(ctx context.Context, req resource
 		return
 	}
 	id := m.PhoneNumberID.ValueString()
-	current, err := r.find(ctx, id, "")
+	current, err := r.lookup(ctx, id)
 	if err != nil {
 		addAPIError(&resp.Diagnostics, "look up the RingCentral phone number", err, phoneNumberRead)
 		return
@@ -182,20 +179,25 @@ func (r *phoneNumberAssignmentResource) Create(ctx context.Context, req resource
 				"already has and never orders one.")
 		return
 	}
-	if !m.AllowReassign.ValueBool() {
-		switch {
-		case current.Extension != nil && string(current.Extension.ID) != m.ExtensionID.ValueString():
-			resp.Diagnostics.AddError("Phone number is assigned to another extension",
-				current.PhoneNumber+" is assigned to extension "+string(current.Extension.ID)+" now. Set allow_reassign = true "+
-					"to move it to extension "+m.ExtensionID.ValueString()+".")
-			return
-		case current.UsageType == "MainCompanyNumber":
-			resp.Diagnostics.AddError("Phone number is the main company number",
-				current.PhoneNumber+" is the main company number. Set allow_reassign = true to turn it into an extension number.")
+	if !m.matches(current) {
+		holder, err := r.owner(ctx, current)
+		if err != nil {
+			addAPIError(&resp.Diagnostics, "check who holds the RingCentral phone number", err, phoneNumberRead)
 			return
 		}
-	}
-	if !m.matches(current) {
+		if !m.AllowReassign.ValueBool() {
+			switch {
+			case holder.Extension != nil && string(holder.Extension.ID) != m.ExtensionID.ValueString():
+				resp.Diagnostics.AddError("Phone number is assigned to another extension",
+					holder.PhoneNumber+" is assigned to extension "+string(holder.Extension.ID)+" now. Set allow_reassign = true "+
+						"to move it to extension "+m.ExtensionID.ValueString()+".")
+				return
+			case holder.UsageType == "MainCompanyNumber":
+				resp.Diagnostics.AddError("Phone number is the main company number",
+					holder.PhoneNumber+" is the main company number. Set allow_reassign = true to turn it into an extension number.")
+				return
+			}
+		}
 		if current, err = r.assign(ctx, &m, true); err != nil {
 			addAPIError(&resp.Diagnostics, "assign the RingCentral phone number", err, phoneNumberWrite)
 			return
@@ -212,7 +214,7 @@ func (r *phoneNumberAssignmentResource) Read(ctx context.Context, req resource.R
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	current, err := r.find(ctx, m.ID.ValueString(), m.PhoneNumber.ValueString())
+	current, err := r.client.PhoneNumber(ctx, m.ID.ValueString())
 	if err != nil {
 		addAPIError(&resp.Diagnostics, "read the RingCentral phone number", err, phoneNumberRead)
 		return

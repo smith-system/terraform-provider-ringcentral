@@ -424,9 +424,10 @@ resource "ringcentral_phone_number_assignment" "direct" {
 					resource.TestCheckResourceAttr(name, "extension_id", "1003"),
 					resource.TestCheckResourceAttr(name, "type", "VoiceOnly"),
 					check(func() error {
-						reads := s.Find("GET", "/accounts/~/phone-numbers")
-						if err := expect("narrowed read", reads[len(reads)-1].Query, "perPage=1000&phoneNumber=%2B15555550110"); err != nil {
-							return err
+						for _, read := range s.Find("GET", "/accounts/~/phone-numbers") {
+							if err := expect("list query", read.Query, "perPage=1000"); err != nil {
+								return err
+							}
 						}
 						return expectBody(s, "PATCH", "/phone-numbers/7101",
 							`{"type":"VoiceOnly","usageType":"DirectNumber","extension":{"id":"1003"}}`)
@@ -464,12 +465,84 @@ resource "ringcentral_phone_number_assignment" "moved" {
 						if err := expect("assign calls", len(s.Find("PATCH", "")), 1); err != nil {
 							return err
 						}
+						if len(s.Find("GET", "/account/~/phone-number/7002")) == 0 {
+							return fmt.Errorf("the holder of the number was not checked before the move")
+						}
 						return expectContains("moved number", s.Object("phone-numbers", "7002"), `"id":"1002"`)
 					}),
 				),
 			},
 		},
 	})
+}
+
+func TestPhoneNumberAssignmentChecksTheHolderBeforeMoving(t *testing.T) {
+	t.Parallel()
+	s := newMock(t)
+	s.AddPhoneNumber("7101", "+15555550110")
+	s.FreezePhoneNumberList()
+	s.MovePhoneNumber("7101", "1003")
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories(),
+		Steps: []resource.TestStep{{
+			Config: providerBlock(s) + `
+resource "ringcentral_phone_number_assignment" "stale" {
+  phone_number_id = "7101"
+  extension_id    = "1002"
+}`,
+			ExpectError: regexp.MustCompile(`Phone number is assigned to another extension`),
+		}},
+	})
+	if err := expect("writes", len(s.Writes()), 0); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func phoneNumberListReads(t *testing.T, assignments int, withDataSources bool) int {
+	t.Helper()
+	s := newMock(t)
+	config := providerBlock(s)
+	if withDataSources {
+		config += `
+data "ringcentral_phone_numbers" "all" {}
+data "ringcentral_phone_numbers" "direct" {
+  usage_types = ["DirectNumber"]
+}`
+	}
+	for i := range assignments {
+		s.AddPhoneNumber(fmt.Sprintf("72%02d", i), fmt.Sprintf("+155555502%02d", i))
+		config += fmt.Sprintf(`
+resource "ringcentral_phone_number_assignment" "n%d" {
+  phone_number_id = "72%02d"
+  extension_id    = "1002"
+}`, i, i)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories(),
+		Steps: []resource.TestStep{
+			{Config: config, Check: check(func() error {
+				return expect("assign calls", len(s.Find("PATCH", "")), assignments)
+			})},
+			{Config: config, PlanOnly: true},
+		},
+	})
+	for _, read := range s.Find("GET", "/accounts/~/phone-numbers") {
+		if read.Query != "perPage=1000" {
+			t.Fatalf("unexpected list query %q", read.Query)
+		}
+	}
+	return len(s.Find("GET", "/accounts/~/phone-numbers"))
+}
+
+func TestPhoneNumberAssignmentsShareOneListRead(t *testing.T) {
+	t.Parallel()
+	for _, withDataSources := range []bool{false, true} {
+		one := phoneNumberListReads(t, 1, withDataSources)
+		many := phoneNumberListReads(t, 12, withDataSources)
+		if one == 0 || many != one {
+			t.Fatalf("list reads with data sources %v: %d for 1 assignment, %d for 12; want the same", withDataSources, one, many)
+		}
+	}
 }
 
 func TestPhoneNumberAssignmentAdoptsExistingAssignment(t *testing.T) {

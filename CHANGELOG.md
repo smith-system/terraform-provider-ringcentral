@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1
+
+- The account's phone number list is read once per provider run and shared by every
+  `ringcentral_phone_number_assignment` resource and the `ringcentral_phone_numbers` data source. A plan with
+  hundreds of assignments now makes one paged list call instead of one per resource.
+- Before `ringcentral_phone_number_assignment` moves a number, it reads that one number again to check who
+  holds it, so the `allow_reassign` guard does not decide on the shared list alone.
+
 ## 0.2.0
 
 New resources:

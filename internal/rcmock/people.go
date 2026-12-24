@@ -30,6 +30,7 @@ func registerPeople(s *Server) {
 	s.on(http.MethodGet, v1("/extension/([^/]+)/caller-id"), readCallerID)
 	s.on(http.MethodPut, v1("/extension/([^/]+)/caller-id"), writeCallerID)
 	s.on(http.MethodGet, v2("/phone-numbers"), listPhoneNumbers)
+	s.on(http.MethodGet, v1("/phone-number/([^/]+)"), readPhoneNumber)
 	s.on(http.MethodPatch, v2("/phone-numbers/([^/]+)"), assignPhoneNumber)
 }
 
@@ -39,6 +40,28 @@ func (s *Server) AddPhoneNumber(id, number string) {
 	defer s.mu.Unlock()
 	s.coll("phone-numbers")[id] = object{"id": id, "phoneNumber": number, "type": "VoiceFax", "usageType": "Inventory",
 		"tollType": "Toll", "status": "Normal"}
+}
+
+// FreezePhoneNumberList makes the number list keep answering with today's data, as a list read earlier in a run would.
+func (s *Server) FreezePhoneNumberList() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	frozen := s.coll("phone-numbers-frozen")
+	for id, n := range s.coll("phone-numbers") {
+		copied := object{}
+		merge(copied, n)
+		copied["id"] = n["id"]
+		frozen[id] = copied
+	}
+}
+
+// MovePhoneNumber assigns a number to an extension behind the provider's back.
+func (s *Server) MovePhoneNumber(id, extensionID string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	n := s.coll("phone-numbers")[id]
+	n["usageType"] = "DirectNumber"
+	n["extension"] = object{"id": extensionID, "extensionNumber": s.extensions[extensionID]["extensionNumber"]}
 }
 
 // SetFreeUserLicences sets how many more users the mock account lets a caller create.
@@ -278,6 +301,9 @@ func listPhoneNumbers(s *Server, w http.ResponseWriter, r *http.Request, _ []str
 	q := r.URL.Query()
 	usage, toll, status, search := q["usageType"], q.Get("tollType"), q.Get("status"), q.Get("phoneNumber")
 	numbers := s.coll("phone-numbers")
+	if frozen := s.coll("phone-numbers-frozen"); len(frozen) > 0 {
+		numbers = frozen
+	}
 	var records []any
 	for _, id := range sortedKeys(numbers) {
 		n := numbers[id]
@@ -287,6 +313,19 @@ func listPhoneNumbers(s *Server, w http.ResponseWriter, r *http.Request, _ []str
 		}
 	}
 	s.list(w, r, records)
+}
+
+// readPhoneNumber is the single number read, which like the real one does not know inventory numbers.
+func readPhoneNumber(s *Server, w http.ResponseWriter, _ *http.Request, m []string, _ object, _ []byte) {
+	n := s.coll("phone-numbers")[m[1]]
+	if n == nil || n["usageType"] == "Inventory" {
+		notFound(w)
+		return
+	}
+	out := object{}
+	merge(out, n)
+	out["id"] = num(m[1])
+	writeJSON(w, http.StatusOK, out)
 }
 
 func assignPhoneNumber(s *Server, w http.ResponseWriter, _ *http.Request, m []string, body object, _ []byte) {

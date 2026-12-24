@@ -63,6 +63,7 @@ type Client struct {
 	sleep     func(context.Context, time.Duration) error
 	now       func() time.Time
 	userAgent string
+	numbers   phoneNumberCache
 }
 
 // New validates the configuration and returns a Client; no request is made until first use.

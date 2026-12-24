@@ -157,7 +157,8 @@ Every resource can be imported with an `import {}` block. Each resource page sho
 RingCentral limits requests per user in groups (Light, Medium, Heavy, Auth). The provider reads the rate limit
 headers of each answer, waits when a group is used up, and waits out the penalty after an `HTTP 429` before trying
 again. A large plan can therefore pause for up to a minute at a time. Reading phone numbers and changing queue
-members are in the Heavy group (10 requests a minute by default).
+members are in the Heavy group (10 requests a minute by default). The phone number list is read once per run
+and shared by all phone number assignments and the phone numbers data source.
 
 ## Development
 
