@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.2
+
+- Settings inside the `queue`, `forwarding` and `voicemail` blocks of the answering rule resources that RingCentral
+  does not report, such as `hold_audio_interruption_period` while the mode is `Never` or `no_answer_action` on a
+  rule that has none, now plan as null instead of "known after apply" when the rule is updated.
+- The same holds for the `index`, `ring_count` and `enabled` of a forwarding ring group, for
+  `prompt.language_id` of `ringcentral_ivr_menu`, and for the blocks of `ringcentral_call_recording_settings`.
+  Adding a call recording block to an existing resource no longer fails with an inconsistent result.
+- After a write, state keeps every value the plan had settled on. A value RingCentral starts to report because
+  of the write shows up on the next refresh.
+
 ## 0.2.1
 
 - The account's phone number list is read once per provider run and shared by every

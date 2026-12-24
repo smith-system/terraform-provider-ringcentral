@@ -7,8 +7,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -53,13 +51,13 @@ func (r *callRecordingSettingsResource) Schema(_ context.Context, _ resource.Sch
 	flag := func(description string) schema.BoolAttribute {
 		return schema.BoolAttribute{
 			Optional: true, Computed: true, MarkdownDescription: description,
-			PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Bool{keepBlockState()},
 		}
 	}
 	reported := func(description string) schema.Int64Attribute {
 		return schema.Int64Attribute{
 			Computed: true, MarkdownDescription: description,
-			PlanModifiers: []planmodifier.Int64{int64planmodifier.UseStateForUnknown()},
+			PlanModifiers: []planmodifier.Int64{keepBlockState()},
 		}
 	}
 	resp.Schema = schema.Schema{
@@ -173,6 +171,9 @@ func (r *callRecordingSettingsResource) Create(ctx context.Context, req resource
 		addAPIError(&resp.Diagnostics, "set the RingCentral call recording settings", err, recordingWrite)
 		return
 	}
+	var planned callRecordingSettingsModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &planned)...)
+	keepPlanned(&planned, &m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -205,6 +206,9 @@ func (r *callRecordingSettingsResource) Update(ctx context.Context, req resource
 		addAPIError(&resp.Diagnostics, "update the RingCentral call recording settings", err, recordingWrite)
 		return
 	}
+	var planned callRecordingSettingsModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &planned)...)
+	keepPlanned(&planned, &m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 

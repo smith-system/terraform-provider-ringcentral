@@ -12,8 +12,6 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
-	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -513,7 +511,7 @@ func ruleQueueAttribute() schema.SingleNestedAttribute {
 			Computed:            true,
 			MarkdownDescription: desc + " One of `" + strings.Join(values, "`, `") + "`.",
 			Validators:          []validator.String{stringvalidator.OneOf(values...)},
-			PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+			PlanModifiers:       []planmodifier.String{keepBlockState()},
 		}
 	}
 	seconds := func(desc string, validators ...validator.Int64) schema.Int64Attribute {
@@ -522,7 +520,7 @@ func ruleQueueAttribute() schema.SingleNestedAttribute {
 			Computed:            true,
 			MarkdownDescription: desc,
 			Validators:          validators,
-			PlanModifiers:       []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+			PlanModifiers:       []planmodifier.Int64{keepBlockState()},
 		}
 	}
 	return schema.SingleNestedAttribute{
@@ -571,7 +569,7 @@ func ruleForwardingAttribute() schema.SingleNestedAttribute {
 			Optional:            true,
 			Computed:            true,
 			MarkdownDescription: desc,
-			PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+			PlanModifiers:       []planmodifier.Bool{keepBlockState()},
 		}
 	}
 	return schema.SingleNestedAttribute{
@@ -585,7 +583,7 @@ func ruleForwardingAttribute() schema.SingleNestedAttribute {
 				Computed: true,
 				MarkdownDescription: "Number of rings on the apps before the forwarding numbers start ringing. Only used " +
 					"when `soft_phones_always_ring` is `false`, which RingCentral allows for a value above 1.",
-				PlanModifiers: []planmodifier.Int64{int64planmodifier.UseNonNullStateForUnknown()},
+				PlanModifiers: []planmodifier.Int64{keepBlockState()},
 			},
 			"soft_phones_always_ring": flag("Whether the apps keep ringing until the end of the forwarding list. When `true`, " +
 				"`soft_phones_ring_count` is ignored."),
@@ -600,7 +598,7 @@ func ruleForwardingAttribute() schema.SingleNestedAttribute {
 				MarkdownDescription: "Whether the forwarding numbers ring one after the other (`Sequentially`) or all at " +
 					"once (`Simultaneously`).",
 				Validators:    []validator.String{stringvalidator.OneOf("Sequentially", "Simultaneously")},
-				PlanModifiers: []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+				PlanModifiers: []planmodifier.String{keepBlockState()},
 			},
 			"rules": schema.ListNestedAttribute{
 				Optional: true,
@@ -611,16 +609,19 @@ func ruleForwardingAttribute() schema.SingleNestedAttribute {
 						"index": schema.Int64Attribute{
 							Optional:            true,
 							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{keepElementState("forwarding_number_ids")},
 							MarkdownDescription: "Position of the ring group in the forwarding list.",
 						},
 						"ring_count": schema.Int64Attribute{
 							Optional:            true,
 							Computed:            true,
+							PlanModifiers:       []planmodifier.Int64{keepElementState("forwarding_number_ids")},
 							MarkdownDescription: "Number of rings before the next ring group is tried.",
 						},
 						"enabled": schema.BoolAttribute{
 							Optional:            true,
 							Computed:            true,
+							PlanModifiers:       []planmodifier.Bool{keepElementState("forwarding_number_ids")},
 							MarkdownDescription: "Whether the ring group is active.",
 						},
 						"forwarding_number_ids": schema.SetAttribute{
@@ -646,13 +647,13 @@ func ruleVoicemailAttribute() schema.SingleNestedAttribute {
 				Optional:            true,
 				Computed:            true,
 				MarkdownDescription: "Whether callers can leave a voicemail message.",
-				PlanModifiers:       []planmodifier.Bool{boolplanmodifier.UseNonNullStateForUnknown()},
+				PlanModifiers:       []planmodifier.Bool{keepBlockState()},
 			},
 			"recipient_extension_id": schema.StringAttribute{
 				Optional:            true,
 				Computed:            true,
 				MarkdownDescription: "Identifier of the extension whose mailbox receives the messages.",
-				PlanModifiers:       []planmodifier.String{stringplanmodifier.UseNonNullStateForUnknown()},
+				PlanModifiers:       []planmodifier.String{keepBlockState()},
 			},
 		},
 	}

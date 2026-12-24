@@ -259,6 +259,9 @@ func (r *ruleResource[T, PT]) Create(ctx context.Context, req resource.CreateReq
 			m.fromAPI(&full)
 		}
 	}
+	planned := PT(new(T))
+	resp.Diagnostics.Append(req.Plan.Get(ctx, planned)...)
+	keepPlanned(planned, m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 
@@ -297,6 +300,9 @@ func (r *ruleResource[T, PT]) Update(ctx context.Context, req resource.UpdateReq
 		return
 	}
 	m.fromAPI(&out)
+	planned := PT(new(T))
+	resp.Diagnostics.Append(req.Plan.Get(ctx, planned)...)
+	keepPlanned(planned, m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, m)...)
 }
 

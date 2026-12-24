@@ -109,11 +109,24 @@ func (s *Server) builtinRule(w http.ResponseWriter, r *http.Request, owner, name
 		}
 		inactive = body["showInactiveNumbers"] == true
 		mergeBuiltinRule(rule, body)
+		settleQueueAudio(rule)
 	default:
 		apiError(w, http.StatusBadRequest, "CMN-101", "A built-in answering rule cannot be deleted")
 		return
 	}
 	writeJSON(w, http.StatusOK, s.visibleRule(owner, rule, inactive))
+}
+
+// settleQueueAudio mirrors RingCentral, which reports the interruption period only while the mode uses it.
+func settleQueueAudio(rule object) {
+	queue, _ := rule["queue"].(object)
+	switch {
+	case queue == nil:
+	case queue["holdAudioInterruptionMode"] == "Never":
+		delete(queue, "holdAudioInterruptionPeriod")
+	case queue["holdAudioInterruptionMode"] == "Periodically" && queue["holdAudioInterruptionPeriod"] == nil:
+		queue["holdAudioInterruptionPeriod"] = float64(30)
+	}
 }
 
 // checkBuiltinRule answers what is wrong with a rule body, or "", and turns on forwarding rules that do not say.

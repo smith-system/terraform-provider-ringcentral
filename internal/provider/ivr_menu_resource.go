@@ -99,6 +99,7 @@ func (r *ivrMenuResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 					"language_id": schema.StringAttribute{
 						Optional:            true,
 						Computed:            true,
+						PlanModifiers:       []planmodifier.String{keepBlockState()},
 						MarkdownDescription: "Identifier of the text to speech language. RingCentral picks the default when left out.",
 					},
 				},
@@ -234,6 +235,9 @@ func (r *ivrMenuResource) Create(ctx context.Context, req resource.CreateRequest
 		return
 	}
 	m.fromAPI(&out)
+	var planned ivrMenuModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &planned)...)
+	keepPlanned(&planned, &m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
@@ -268,6 +272,9 @@ func (r *ivrMenuResource) Update(ctx context.Context, req resource.UpdateRequest
 		return
 	}
 	m.fromAPI(&out)
+	var planned ivrMenuModel
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &planned)...)
+	keepPlanned(&planned, &m)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &m)...)
 }
 
